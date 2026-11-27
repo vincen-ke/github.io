@@ -5,35 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>方塊彈跳球 - Vincenke</title>
   <link rel="stylesheet" href="style.css">
-  <script>
-    // 共用首頁密碼鎖驗證
-    if (sessionStorage.getItem('unlocked') !== 'true') {
-      window.location.href = 'index.html';
-    }
-  </script>
+  <script>if (sessionStorage.getItem('unlocked') !== 'true') location.href = 'index.html';</script>
   <style>
-    .hud {
-      display: flex;
-      justify-content: space-between;
-      margin: 12px 0;
-      font-weight: 600;
-      font-size: 0.95rem;
-      color: var(--text-sub);
-    }
-    canvas {
-      background-color: #0d1117;
-      border-radius: 10px;
-      display: block;
-      margin: 0 auto 16px;
-      box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
-      touch-action: none;
-      max-width: 100%;
-    }
-    .tip {
-      font-size: 0.85rem;
-      color: var(--text-sub);
-      margin-bottom: 14px;
-    }
+    .hud { display: flex; justify-content: space-between; margin: 12px 0; font-weight: 600; color: var(--text-sub); }
+    canvas { background: #0d1117; border-radius: 10px; display: block; margin: 0 auto 14px; touch-action: none; max-width: 100%; }
+    .tip { font-size: 0.85rem; color: var(--text-sub); margin-bottom: 14px; }
   </style>
 </head>
 <body>
@@ -43,361 +19,148 @@
       <span>分數：<strong id="scoreEl" style="color: var(--primary);">0</strong></span>
       <span>生命：<strong id="livesEl">❤️❤️❤️</strong></span>
     </div>
-
     <canvas id="gameCanvas" width="300" height="480"></canvas>
-    <p class="tip">移動滑鼠 / 手指拖曳 / 方向鍵控制反彈板，擊碎方塊別讓它們超過紅線！</p>
-
+    <p class="tip">滑鼠 / 手指拖曳 / 方向鍵移動反彈板，擊碎方塊別超過紅線！</p>
     <div class="actions">
       <button id="startBtn">開始 / 重新遊戲</button>
       <a href="index.html" class="link-btn">返回首頁</a>
     </div>
   </main>
-
   <script>
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
-    const scoreEl = document.getElementById('scoreEl');
-    const livesEl = document.getElementById('livesEl');
-    const startBtn = document.getElementById('startBtn');
+    const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('scoreEl'), livesEl = document.getElementById('livesEl');
+    const COLS = 10, ROWS = 16, BS = 30, DANGER = 13;
+    const SHAPES = Array.of(
+      { s: Array.of(Array.of(1,1,1,1)), c: '#38bdf8' },
+      { s: Array.of(Array.of(1,1), Array.of(1,1)), c: '#facc15' },
+      { s: Array.of(Array.of(0,1,0), Array.of(1,1,1)), c: '#c084fc' },
+      { s: Array.of(Array.of(1,0,0), Array.of(1,1,1)), c: '#fb923c' },
+      { s: Array.of(Array.of(0,0,1), Array.of(1,1,1)), c: '#60a5fa' },
+      { s: Array.of(Array.of(0,1,1), Array.of(1,1,0)), c: '#4ade80' },
+      { s: Array.of(Array.of(1,1,0), Array.of(0,1,1)), c: '#f87171' }
+    );
+    let grid = Array.of(), piece = null, score = 0, lives = 3, over = false, run = false, dropT = 0, dropInt = 1100, lastT = 0, animId = null;
+    const pad = { w: 76, h: 12, x: 112, y: 452, spd: 7 };
+    const ball = { x: 150, y: 430, r: 7, dx: 3.2, dy: -3.2 };
+    const keys = { l: false, r: false };
 
-    const COLS = 10;
-    const ROWS = 16;
-    const BLOCK_SIZE = 30;
-    const DANGER_ROW = 13; // 紅線警戒高度
-
-    const SHAPES = [
-      { shape: [[1,1,1,1]], color: '#38bdf8' },         // I
-      { shape: [[1,1],[1,1]], color: '#facc15' },       // O
-      { shape: [[0,1,0],[1,1,1]], color: '#c084fc' },   // T
-      { shape: [[1,0,0],[1,1,1]], color: '#fb923c' },   // L
-      { shape: [[0,0,1],[1,1,1]], color: '#60a5fa' },   // J
-      { shape: [[0,1,1],[1,1,0]], color: '#4ade80' },   // S
-      { shape: [[1,1,0],[0,1,1]], color: '#f87171' }    // Z
-    ];
-
-    let grid = [];
-    let currentPiece = null;
-    let score = 0;
-    let lives = 3;
-    let gameOver = false;
-    let isRunning = false;
-    let dropCounter = 0;
-    let dropInterval = 1100; // 方塊掉落速度(毫秒)
-    let lastTime = 0;
-    let animationId = null;
-
-    // 反彈板與彈跳球
-    const paddle = { width: 76, height: 12, x: 112, y: 452, speed: 7 };
-    const ball = { x: 150, y: 430, radius: 7, dx: 3.2, dy: -3.2 };
-    let keys = { left: false, right: false };
-
-    function createGrid() {
-      return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    const newGrid = () => Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    function rotate(m) {
+      const r = m.length, c = m.at(0).length, res = Array.from({ length: c }, () => Array(r).fill(0));
+      for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) res.at(j).splice(r - 1 - i, 1, m.at(i).at(j));
+      return res;
     }
-
-    function spawnPiece() {
-      const rand = SHAPES[Math.floor(Math.random() * SHAPES.length)];
-      // 隨機旋轉 0~3 次增加變化
-      let matrix = rand.shape;
-      const rotations = Math.floor(Math.random() * 4);
-      for (let r = 0; r < rotations; r++) {
-        matrix = matrix[0].map((_, i) => matrix.map(row => row[i]).reverse());
-      }
-      currentPiece = {
-        matrix,
-        color: rand.color,
-        x: Math.floor((COLS - matrix[0].length) / 2),
-        y: 0
-      };
-      if (collide(grid, currentPiece)) {
-        triggerGameOver();
-      }
+    function spawn() {
+      const pick = SHAPES.at(Math.floor(Math.random() * SHAPES.length));
+      let m = pick.s.map(r => Array.from(r));
+      for (let i = 0, rot = Math.floor(Math.random() * 4); i < rot; i++) m = rotate(m);
+      piece = { m, c: pick.c, x: Math.floor((COLS - m.at(0).length) / 2), y: 0 };
+      if (hit(grid, piece)) endGame();
     }
-
-    function collide(board, piece) {
-      for (let y = 0; y < piece.matrix.length; y++) {
-        for (let x = 0; x < piece.matrix[y].length; x++) {
-          if (piece.matrix[y][x]) {
-            const newY = piece.y + y;
-            const newX = piece.x + x;
-            if (newY >= DANGER_ROW || newX < 0 || newX >= COLS || (board[newY] && board[newY][newX])) {
-              return true;
-            }
+    function hit(b, p) {
+      for (let y = 0; y < p.m.length; y++)
+        for (let x = 0; x < p.m.at(y).length; x++)
+          if (p.m.at(y).at(x)) {
+            const ny = p.y + y, nx = p.x + x;
+            if (ny >= DANGER || nx < 0 || nx >= COLS || (b.at(ny) && b.at(ny).at(nx))) return true;
           }
-        }
-      }
       return false;
     }
-
-    function mergePiece() {
-      currentPiece.matrix.forEach((row, y) => {
-        row.forEach((val, x) => {
-          if (val) {
-            const gy = currentPiece.y + y;
-            const gx = currentPiece.x + x;
-            if (gy >= 0 && gy < ROWS) {
-              grid[gy][gx] = currentPiece.color;
-            }
-          }
-        });
-      });
-      clearFullRows();
-      // 檢查是否超過紅線
-      for (let y = DANGER_ROW; y < ROWS; y++) {
-        if (grid[y].some(cell => cell !== null)) {
-          triggerGameOver();
-          return;
-        }
+    function merge() {
+      piece.m.forEach((row, y) => row.forEach((v, x) => {
+        if (v && piece.y + y >= 0 && piece.y + y < ROWS) grid.at(piece.y + y).splice(piece.x + x, 1, piece.c);
+      }));
+      let cleared = 0;
+      for (let y = DANGER - 1; y >= 0; y--) {
+        if (grid.at(y).every(c => c !== null)) { grid.splice(y, 1); grid.unshift(Array(COLS).fill(null)); cleared++; y++; }
       }
-      spawnPiece();
+      if (cleared) { score += cleared * 100; hud(); }
+      for (let y = DANGER; y < ROWS; y++) if (grid.at(y).some(c => c !== null)) return endGame();
+      spawn();
     }
-
-    function clearFullRows() {
-      let rowsCleared = 0;
-      for (let y = DANGER_ROW - 1; y >= 0; y--) {
-        if (grid[y].every(cell => cell !== null)) {
-          grid.splice(y, 1);
-          grid.unshift(Array(COLS).fill(null));
-          rowsCleared++;
-          y++;
-        }
-      }
-      if (rowsCleared > 0) {
-        score += rowsCleared * 100;
-        updateHUD();
-      }
-    }
-
     function resetBall() {
-      ball.x = paddle.x + paddle.width / 2;
-      ball.y = paddle.y - ball.radius - 2;
-      const dir = Math.random() > 0.5 ? 1 : -1;
-      ball.dx = 3.2 * dir;
-      ball.dy = -3.2;
+      ball.x = pad.x + pad.w / 2; ball.y = pad.y - ball.r - 2;
+      ball.dx = 3.2 * (Math.random() > 0.5 ? 1 : -1); ball.dy = -3.2;
     }
-
-    function updateHUD() {
+    function hud() {
       scoreEl.textContent = score;
       livesEl.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives));
     }
-
-    function triggerGameOver() {
-      gameOver = true;
-      isRunning = false;
-      draw();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 26px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('遊戲結束！', canvas.width / 2, canvas.height / 2 - 15);
-      ctx.font = '18px sans-serif';
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText(`最終得分：${score}`, canvas.width / 2, canvas.height / 2 + 20);
+    function endGame() {
+      over = true; run = false; draw();
+      ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, 300, 480);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('遊戲結束！', 150, 225);
+      ctx.font = '18px sans-serif'; ctx.fillStyle = '#38bdf8'; ctx.fillText('最終得分：' + score, 150, 260);
     }
-
     function updateBall() {
-      ball.x += ball.dx;
-      ball.y += ball.dy;
-
-      // 左右牆壁反彈
-      if (ball.x - ball.radius < 0) {
-        ball.x = ball.radius;
-        ball.dx *= -1;
-      } else if (ball.x + ball.radius > canvas.width) {
-        ball.x = canvas.width - ball.radius;
-        ball.dx *= -1;
+      ball.x += ball.dx; ball.y += ball.dy;
+      if (ball.x - ball.r < 0) { ball.x = ball.r; ball.dx *= -1; }
+      if (ball.x + ball.r > 300) { ball.x = 300 - ball.r; ball.dx *= -1; }
+      if (ball.y - ball.r < 0) { ball.y = ball.r; ball.dy *= -1; }
+      if (ball.dy > 0 && ball.y + ball.r >= pad.y && ball.y - ball.r <= pad.y + pad.h && ball.x >= pad.x && ball.x <= pad.x + pad.w) {
+        ball.dx = ((ball.x - (pad.x + pad.w / 2)) / (pad.w / 2)) * 4.5;
+        ball.dy = -Math.abs(ball.dy); ball.y = pad.y - ball.r;
       }
-
-      // 頂部反彈
-      if (ball.y - ball.radius < 0) {
-        ball.y = ball.radius;
-        ball.dy *= -1;
+      if (ball.y - ball.r > 480) {
+        lives--; hud();
+        return lives <= 0 ? endGame() : resetBall();
       }
-
-      // 反彈板碰撞
-      if (
-        ball.dy > 0 &&
-        ball.y + ball.radius >= paddle.y &&
-        ball.y - ball.radius <= paddle.y + paddle.height &&
-        ball.x >= paddle.x &&
-        ball.x <= paddle.x + paddle.width
-      ) {
-        const hitPoint = (ball.x - (paddle.x + paddle.width / 2)) / (paddle.width / 2);
-        ball.dx = hitPoint * 4.5;
-        ball.dy = -Math.abs(ball.dy);
-        ball.y = paddle.y - ball.radius;
+      const c = Math.floor(ball.x / BS), r = Math.floor(ball.y / BS);
+      if (r >= 0 && r < ROWS && c >= 0 && c < COLS && grid.at(r).at(c)) {
+        grid.at(r).splice(c, 1, null); ball.dy *= -1; score += 10;
+        dropInt = Math.max(450, 1100 - Math.floor(score / 100) * 40); hud(); return;
       }
-
-      // 掉落到底部
-      if (ball.y - ball.radius > canvas.height) {
-        lives--;
-        updateHUD();
-        if (lives <= 0) {
-          triggerGameOver();
-          return;
-        } else {
-          resetBall();
-        }
-      }
-
-      // 檢查球是否撞擊已鎖定的方塊
-      const col = Math.floor(ball.x / BLOCK_SIZE);
-      const row = Math.floor(ball.y / BLOCK_SIZE);
-      if (row >= 0 && row < ROWS && col >= 0 && col < COLS && grid[row][col]) {
-        grid[row][col] = null;
-        ball.dy *= -1;
-        score += 10;
-        dropInterval = Math.max(450, 1100 - Math.floor(score / 100) * 40);
-        updateHUD();
-        return;
-      }
-
-      // 檢查球是否撞擊正在掉落的俄羅斯方塊
-      if (currentPiece) {
-        for (let y = 0; y < currentPiece.matrix.length; y++) {
-          for (let x = 0; x < currentPiece.matrix[y].length; x++) {
-            if (currentPiece.matrix[y][x]) {
-              const bx = (currentPiece.x + x) * BLOCK_SIZE;
-              const by = (currentPiece.y + y) * BLOCK_SIZE;
-              if (
-                ball.x + ball.radius > bx &&
-                ball.x - ball.radius < bx + BLOCK_SIZE &&
-                ball.y + ball.radius > by &&
-                ball.y - ball.radius < by + BLOCK_SIZE
-              ) {
-                currentPiece.matrix[y][x] = 0;
-                ball.dy *= -1;
-                score += 15;
-                updateHUD();
-                // 若整個掉落方塊都被打碎，立刻生成下一個
-                if (currentPiece.matrix.every(r => r.every(c => c === 0))) {
-                  spawnPiece();
-                }
+      if (piece) {
+        for (let y = 0; y < piece.m.length; y++)
+          for (let x = 0; x < piece.m.at(y).length; x++)
+            if (piece.m.at(y).at(x)) {
+              const bx = (piece.x + x) * BS, by = (piece.y + y) * BS;
+              if (ball.x + ball.r > bx && ball.x - ball.r < bx + BS && ball.y + ball.r > by && ball.y - ball.r < by + BS) {
+                piece.m.at(y).splice(x, 1, 0); ball.dy *= -1; score += 15; hud();
+                if (piece.m.every(row => row.every(v => v === 0))) spawn();
                 return;
               }
             }
-          }
-        }
       }
     }
-
     function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // 繪製紅線警戒線
-      const dangerY = DANGER_ROW * BLOCK_SIZE;
-      ctx.strokeStyle = 'rgba(248, 113, 113, 0.6)';
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(0, dangerY);
-      ctx.lineTo(canvas.width, dangerY);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 繪製已堆疊方塊
-      for (let y = 0; y < ROWS; y++) {
-        for (let x = 0; x < COLS; x++) {
-          if (grid[y][x]) {
-            drawBlock(x, y, grid[y][x]);
-          }
-        }
+      ctx.clearRect(0, 0, 300, 480);
+      ctx.strokeStyle = 'rgba(248,113,113,0.7)'; ctx.lineWidth = 2; ctx.setLineDash(Array.of(6, 4));
+      ctx.beginPath(); ctx.moveTo(0, DANGER * BS); ctx.lineTo(300, DANGER * BS); ctx.stroke(); ctx.setLineDash(Array.of());
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (grid.at(y).at(x)) {
+        ctx.fillStyle = grid.at(y).at(x); ctx.fillRect(x * BS + 1, y * BS + 1, BS - 2, BS - 2);
       }
-
-      // 繪製掉落中方塊
-      if (currentPiece) {
-        currentPiece.matrix.forEach((row, y) => {
-          row.forEach((val, x) => {
-            if (val) {
-              drawBlock(currentPiece.x + x, currentPiece.y + y, currentPiece.color);
-            }
-          });
-        });
-      }
-
-      // 繪製反彈板
-      ctx.fillStyle = '#2f81f7';
-      ctx.beginPath();
-      ctx.roundRect(paddle.x, paddle.y, paddle.width, paddle.height, 6);
-      ctx.fill();
-
-      // 繪製彈跳球
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
-      ctx.fill();
+      if (piece) piece.m.forEach((row, y) => row.forEach((v, x) => {
+        if (v) { ctx.fillStyle = piece.c; ctx.fillRect((piece.x + x) * BS + 1, (piece.y + y) * BS + 1, BS - 2, BS - 2); }
+      }));
+      ctx.fillStyle = '#2f81f7'; ctx.fillRect(pad.x, pad.y, pad.w, pad.h);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
     }
-
-    function drawBlock(x, y, color) {
-      ctx.fillStyle = color;
-      ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+    function loop(t = 0) {
+      if (!run) return;
+      const dt = t - lastT; lastT = t;
+      if (keys.l) pad.x = Math.max(0, pad.x - pad.spd);
+      if (keys.r) pad.x = Math.min(300 - pad.w, pad.x + pad.spd);
+      dropT += dt;
+      if (dropT > dropInt) { piece.y++; if (hit(grid, piece)) { piece.y--; merge(); } dropT = 0; }
+      updateBall();
+      if (!over) { draw(); animId = requestAnimationFrame(loop); }
     }
-
-    function gameLoop(time = 0) {
-      if (!isRunning) return;
-      const deltaTime = time - lastTime;
-      lastTime = time;
-
-      // 鍵盤移動反彈板
-      if (keys.left) paddle.x = Math.max(0, paddle.x - paddle.speed);
-      if (keys.right) paddle.x = Math.min(canvas.width - paddle.width, paddle.x + paddle.speed);
-
-      // 俄羅斯方塊定時下落
-
-dropCounter += deltaTime;
-if (dropCounter > dropInterval) {
-currentPiece.y++;
-if (collide(grid, currentPiece)) {
-currentPiece.y--;
-mergePiece();
-}
-dropCounter = 0;
-}
-updateBall();
-if (!gameOver) {
-draw();
-animationId = requestAnimationFrame(gameLoop);
-}
-}
-function startGame() {
-if (animationId) cancelAnimationFrame(animationId);
-grid = createGrid();
-score = 0;
-lives = 3;
-gameOver = false;
-isRunning = true;
-dropInterval = 1100;
-dropCounter = 0;
-paddle.x = (canvas.width - paddle.width) / 2;
-resetBall();
-spawnPiece();
-updateHUD();
-lastTime = performance.now();
-animationId = requestAnimationFrame(gameLoop);
-}
-// 控制事件：鍵盤、滑鼠、觸控
-window.addEventListener('keydown', e => {
-if (e.key === 'ArrowLeft') keys.left = true;
-if (e.key === 'ArrowRight') keys.right = true;
-});
-window.addEventListener('keyup', e => {
-if (e.key === 'ArrowLeft') keys.left = false;
-if (e.key === 'ArrowRight') keys.right = false;
-});
-function movePaddleByClientX(clientX) {
-const rect = canvas.getBoundingClientRect();
-const scaleX = canvas.width / rect.width;
-const relativeX = (clientX - rect.left) * scaleX;
-paddle.x = Math.max(0, Math.min(canvas.width - paddle.width, relativeX - paddle.width / 2));
-}
-canvas.addEventListener('mousemove', e => movePaddleByClientX(e.clientX));
-canvas.addEventListener('touchmove', e => {
-e.preventDefault();
-movePaddleByClientX(e.touches[0].clientX);
-}, { passive: false });
-startBtn.addEventListener('click', startGame);
-// 初始畫面預覽
-grid = createGrid();
-draw();
-
-
+    document.getElementById('startBtn').onclick = () => {
+      if (animId) cancelAnimationFrame(animId);
+      grid = newGrid(); score = 0; lives = 3; over = false; run = true; dropInt = 1100; dropT = 0;
+      pad.x = 112; resetBall(); spawn(); hud(); lastT = performance.now(); animId = requestAnimationFrame(loop);
+    };
+    onkeydown = e => { if (e.key === 'ArrowLeft') keys.l = true; if (e.key === 'ArrowRight') keys.r = true; };
+    onkeyup = e => { if (e.key === 'ArrowLeft') keys.l = false; if (e.key === 'ArrowRight') keys.r = false; };
+    const movePad = cx => {
+      const rect = canvas.getBoundingClientRect();
+      pad.x = Math.max(0, Math.min(300 - pad.w, (cx - rect.left) * (300 / rect.width) - pad.w / 2));
+    };
+    canvas.onmousemove = e => movePad(e.clientX);
+    canvas.ontouchmove = e => { e.preventDefault(); const t = e.touches.item(0); if (t) movePad(t.clientX); };
+    grid = newGrid(); draw();
+  </script>
+</body>
+</html>
