@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>記憶翻牌小遊戲 - Vincenke</title>
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // 檢查是否已從首頁輸入密碼解鎖，若無則踢回首頁
+    if (sessionStorage.getItem('unlocked') !== 'true') {
+      window.location.href = 'index.html';
+    }
+  </script>
+  <style>
+    .stats {
+      display: flex;
+      justify-content: space-around;
+      margin: 16px 0;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin: 20px 0;
+    }
+    .tile {
+      aspect-ratio: 1;
+      background-color: var(--primary);
+      color: transparent;
+      font-size: 1.8rem;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      border-radius: 10px;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.2s, background-color 0.2s;
+    }
+    .tile.flipped, .tile.matched {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      border: 2px solid var(--primary);
+      transform: scale(1.02);
+    }
+    .tile.matched {
+      border-color: #2da44e;
+      opacity: 0.75;
+      cursor: default;
+    }
+    #winMsg {
+      color: #2da44e;
+      font-weight: bold;
+      margin-bottom: 14px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h2>🎮 記憶翻牌挑戰</h2>
+    <div class="stats">
+      <span>翻牌步數：<strong id="moves">0</strong></span>
+      <span>配對成功：<strong id="matches">0</strong> / 8</span>
+    </div>
+
+    <div id="grid" class="grid"></div>
+    <p id="winMsg">🎉 恭喜全數過關！太強了！</p>
+
+    <div class="actions">
+      <button id="restartBtn">重新開始</button>
+      <a href="index.html" class="link-btn">返回首頁</a>
+    </div>
+  </main>
+
+  <script>
+    const emojis = ['🚀', '🎮', '👾', '🎲', '🎯', '🏆', '⚡', '🔥'];
+    let cards = [];
+    let flippedTiles = [];
+    let moves = 0;
+    let matches = 0;
+    let lockBoard = false;
+
+    const grid = document.getElementById('grid');
+    const movesEl = document.getElementById('moves');
+    const matchesEl = document.getElementById('matches');
+    const winMsg = document.getElementById('winMsg');
+    const restartBtn = document.getElementById('restartBtn');
+
+    function initGame() {
+      cards = [...emojis, ...emojis].sort(() => Math.random() - 0.5);
+      flippedTiles = [];
+      moves = 0;
+      matches = 0;
+      lockBoard = false;
+      movesEl.textContent = moves;
+      matchesEl.textContent = matches;
+      winMsg.style.display = 'none';
+      grid.innerHTML = '';
+
+      cards.forEach((emoji) => {
+        const tile = document.createElement('div');
+        tile.classList.add('tile');
+        tile.dataset.emoji = emoji;
+        tile.textContent = emoji;
+        tile.addEventListener('click', () => flipTile(tile));
+        grid.appendChild(tile);
+      });
+    }
+
+    function flipTile(tile) {
+      if (lockBoard || tile.classList.contains('flipped') || tile.classList.contains('matched')) return;
+
+      tile.classList.add('flipped');
+      flippedTiles.push(tile);
+
+      if (flippedTiles.length === 2) {
+        moves++;
+        movesEl.textContent = moves;
+        checkMatch();
+      }
+    }
+
+    function checkMatch() {
+      const [first, second] = flippedTiles;
+      if (first.dataset.emoji === second.dataset.emoji) {
+        first.classList.add('matched');
+        second.classList.add('matched');
+        flippedTiles = [];
+        matches++;
+        matchesEl.textContent = matches;
+        if (matches === emojis.length) {
+          winMsg.style.display = 'block';
+        }
+      } else {
+        lockBoard = true;
+        setTimeout(() => {
+          first.classList.remove('flipped');
+          second.classList.remove('flipped');
+          flippedTiles = [];
+          lockBoard = false;
+        }, 700);
+      }
+    }
+
+    restartBtn.addEventListener('click', initGame);
+    initGame();
+  </script>
+</body>
+</html>
