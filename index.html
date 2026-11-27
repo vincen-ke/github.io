@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>私密個人網站</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 密碼鎖定畫面 -->
+  <main id="lockScreen" class="card">
+    <h2>🔒 請輸入瀏覽密碼</h2>
+    <p class="desc" style="margin: 12px 0 20px;">此網站僅限受邀訪客瀏覽</p>
+    <input type="password" id="pwdInput" placeholder="請輸入密碼..." style="padding: 10px; width: 100%; margin-bottom: 12px; border-radius: 8px; border: 1px solid #ccc;">
+    <button id="unlockBtn" style="width: 100%;">解鎖進入</button>
+    <p id="errorMsg" style="color: #cf222e; font-size: 0.9rem; margin-top: 10px; display: none;">密碼錯誤，請再試一次</p>
+  </main>
+
+  <!-- 真正的網站內容（預設隱藏） -->
+  <main id="mainContent" class="card" style="display: none;">
+    <h1>你好，我是 Vincenke 👋</h1>
+    <p class="subtitle">歡迎來到我的私密測試網站！</p>
+    <p class="desc">你已經成功輸入密碼並解鎖瀏覽內容。</p>
+    
+    <div class="actions">
+      <button id="themeBtn">切換深色模式</button>
+      <a href="https://github.com" target="_blank" class="link-btn">前往我的 GitHub</a>
+    </div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
